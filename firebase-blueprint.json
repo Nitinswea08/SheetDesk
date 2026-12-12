@@ -1,0 +1,349 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "SheetDesk user account metadata stored in Firestore (never contains plaintext passwords).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "user"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "mustChangePassword": {
+          "type": "boolean"
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "lastActiveAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "lastKnownIp": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "deviceInfo": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "linkedSheetsCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "email", "role", "status", "mustChangePassword", "createdAt", "updatedAt"]
+    },
+    "LinkedSheet": {
+      "title": "LinkedSheet",
+      "description": "A user-owned Google Sheet connection with independent app alias and tab selection.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "googleSheetId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "originalTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "alias": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "selectedTab": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "permissionType": {
+          "type": "string",
+          "enum": ["editable", "read_only"]
+        },
+        "connectionStatus": {
+          "type": "string",
+          "enum": ["connected", "sync_error", "auth_required", "conflict", "revoked", "local_workbook"]
+        },
+        "lastSyncedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "googleSheetId",
+        "originalTitle",
+        "alias",
+        "selectedTab",
+        "permissionType",
+        "connectionStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActivityEvent": {
+      "title": "ActivityEvent",
+      "description": "Login, logout, sync, and workspace activity log entries including Last Known IP for admin auditing.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userEmail": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "eventType": {
+          "type": "string",
+          "enum": ["LOGIN", "LOGOUT", "PASSWORD_CHANGED", "SHEET_LINKED", "SHEET_SYNCED", "SHEET_REMOVED", "SESSION_REVOKED"]
+        },
+        "ipAddress": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "deviceInfo": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "eventType", "ipAddress", "deviceInfo", "createdAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable administrative audit log recording privileged actions.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorEmail": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "action": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "targetUserId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "ipAddress": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "actorId", "actorEmail", "action", "summary", "createdAt"]
+    },
+    "UserSession": {
+      "title": "UserSession",
+      "description": "Active or revoked user session tracking heartbeat and expiration.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ipAddress": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "deviceInfo": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked", "expired"]
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "ipAddress", "deviceInfo", "status", "lastSeenAt", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted admin role assignment document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "WorkspaceSettings": {
+      "title": "WorkspaceSettings",
+      "description": "Global retention and privacy settings managed by admins.",
+      "type": "object",
+      "properties": {
+        "logRetentionDays": {
+          "type": "number"
+        },
+        "sessionTimeoutHours": {
+          "type": "number"
+        },
+        "privacyNotice": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["logRetentionDays", "sessionTimeoutHours", "privacyNotice", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Protected user profile records (PII restricted strictly to owner or admin)."
+    },
+    "/linkedSheets/{sheetId}": {
+      "schema": { "$ref": "#/entities/LinkedSheet" },
+      "description": "User-owned linked Google Sheets metadata and app aliases."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityEvent" },
+      "description": "User activity and IP history logs (read restricted to admin, append-only)."
+    },
+    "/auditLogs/{auditId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable admin audit log entries (admin-only)."
+    },
+    "/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/UserSession" },
+      "description": "Session telemetry and revocation records."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin lookup table used by Firestore rules."
+    },
+    "/workspaceSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSettings" },
+      "description": "Workspace retention policy and privacy notice."
+    }
+  }
+}

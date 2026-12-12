@@ -1,0 +1,308 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'nitinkushwahaofficial08@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'status', 'mustChangePassword', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'name', 'email', 'role', 'status', 'mustChangePassword',
+          'lastLoginAt', 'lastActiveAt', 'lastKnownIp', 'deviceInfo',
+          'linkedSheetsCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && (data.role == 'admin' || data.role == 'user')
+        && (data.status == 'active' || data.status == 'inactive')
+        && data.mustChangePassword is bool
+        && (!('lastLoginAt' in data) || (data.lastLoginAt is string && data.lastLoginAt.size() <= 64))
+        && (!('lastActiveAt' in data) || (data.lastActiveAt is string && data.lastActiveAt.size() <= 64))
+        && (!('lastKnownIp' in data) || (data.lastKnownIp is string && data.lastKnownIp.size() <= 64))
+        && (!('deviceInfo' in data) || (data.deviceInfo is string && data.deviceInfo.size() <= 200))
+        && (!('linkedSheetsCount' in data) || (data.linkedSheetsCount is number && data.linkedSheetsCount >= 0 && data.linkedSheetsCount <= 10000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: LinkedSheet
+    function isValidLinkedSheet(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'googleSheetId', 'originalTitle', 'alias',
+          'selectedTab', 'permissionType', 'connectionStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'googleSheetId', 'originalTitle', 'alias',
+          'selectedTab', 'permissionType', 'connectionStatus', 'lastSyncedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.googleSheetId is string && data.googleSheetId.size() >= 4 && data.googleSheetId.size() <= 128 && data.googleSheetId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.originalTitle is string && data.originalTitle.size() >= 1 && data.originalTitle.size() <= 200
+        && data.alias is string && data.alias.size() >= 1 && data.alias.size() <= 120
+        && data.selectedTab is string && data.selectedTab.size() >= 1 && data.selectedTab.size() <= 120
+        && (data.permissionType == 'editable' || data.permissionType == 'read_only')
+        && (
+          data.connectionStatus == 'connected' ||
+          data.connectionStatus == 'sync_error' ||
+          data.connectionStatus == 'auth_required' ||
+          data.connectionStatus == 'conflict' ||
+          data.connectionStatus == 'revoked' ||
+          data.connectionStatus == 'local_workbook'
+        )
+        && (!('lastSyncedAt' in data) || (data.lastSyncedAt is string && data.lastSyncedAt.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: ActivityEvent
+    function isValidActivityEvent(data) {
+      return data.keys().hasAll(['id', 'userId', 'eventType', 'ipAddress', 'deviceInfo', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'userEmail', 'eventType', 'ipAddress', 'deviceInfo', 'details', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 254))
+        && (
+          data.eventType == 'LOGIN' ||
+          data.eventType == 'LOGOUT' ||
+          data.eventType == 'PASSWORD_CHANGED' ||
+          data.eventType == 'SHEET_LINKED' ||
+          data.eventType == 'SHEET_SYNCED' ||
+          data.eventType == 'SHEET_REMOVED' ||
+          data.eventType == 'SESSION_REVOKED'
+        )
+        && data.ipAddress is string && data.ipAddress.size() <= 64
+        && data.deviceInfo is string && data.deviceInfo.size() <= 200
+        && (!('details' in data) || (data.details is string && data.details.size() <= 500))
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: AdminAuditLog
+    function isValidAdminAuditLog(data) {
+      return data.keys().hasAll(['id', 'actorId', 'actorEmail', 'action', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['id', 'actorId', 'actorEmail', 'action', 'targetUserId', 'summary', 'ipAddress', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.actorId)
+        && data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 254
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && (!('targetUserId' in data) || (data.targetUserId is string && data.targetUserId.size() <= 128))
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500
+        && (!('ipAddress' in data) || (data.ipAddress is string && data.ipAddress.size() <= 64))
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: UserSession
+    function isValidUserSession(data) {
+      return data.keys().hasAll(['id', 'userId', 'ipAddress', 'deviceInfo', 'status', 'lastSeenAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'ipAddress', 'deviceInfo', 'status', 'lastSeenAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.ipAddress is string && data.ipAddress.size() <= 64
+        && data.deviceInfo is string && data.deviceInfo.size() <= 200
+        && (data.status == 'active' || data.status == 'revoked' || data.status == 'expired')
+        && data.lastSeenAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: AdminRecord
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: WorkspaceSettings
+    function isValidWorkspaceSettings(data) {
+      return data.keys().hasAll(['logRetentionDays', 'sessionTimeoutHours', 'privacyNotice', 'updatedAt'])
+        && data.keys().hasOnly(['logRetentionDays', 'sessionTimeoutHours', 'privacyNotice', 'updatedAt'])
+        && data.logRetentionDays is number && data.logRetentionDays >= 7 && data.logRetentionDays <= 730
+        && data.sessionTimeoutHours is number && data.sessionTimeoutHours >= 1 && data.sessionTimeoutHours <= 168
+        && data.privacyNotice is string && data.privacyNotice.size() >= 10 && data.privacyNotice.size() <= 1000
+        && data.updatedAt is timestamp;
+    }
+
+    // /admins/{adminUid} — trusted admin role table (Admin only)
+    match /admins/{adminUid} {
+      allow get: if isVerified() && isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(adminUid) && isValidAdminRecord(incoming())
+        && incoming().uid == adminUid
+        && incoming().createdAt == request.time
+        && isAdmin();
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(adminUid) && isAdmin() && adminUid != request.auth.uid;
+    }
+
+    // /users/{userId} — PII strictly isolated to Owner or Admin
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(userId) && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().role == 'user' && incoming().status == 'active' && incoming().mustChangePassword == false)
+        );
+      allow update: if isVerified() && isValidId(userId) && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().mustChangePassword == existing().mustChangePassword
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'lastActiveAt', 'deviceInfo', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    // /linkedSheets/{sheetId} — strict user ownership or Admin management
+    match /linkedSheets/{sheetId} {
+      allow get: if isSignedIn() && isValidId(sheetId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(sheetId) && isValidLinkedSheet(incoming())
+        && incoming().id == sheetId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().ownerId == request.auth.uid && exists(/databases/$(database)/documents/users/$(request.auth.uid))) ||
+          isAdmin()
+        );
+      allow update: if isVerified() && isValidId(sheetId) && isValidLinkedSheet(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid
+            && existing().connectionStatus != 'revoked'
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['alias', 'selectedTab', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['originalTitle', 'selectedTab', 'permissionType', 'connectionStatus', 'lastSyncedAt', 'updatedAt'])
+            )
+          )
+        );
+      allow delete: if isVerified() && isValidId(sheetId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // /activityLogs/{logId} — append-only; readable strictly by Admin
+    match /activityLogs/{logId} {
+      allow get: if isVerified() && isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(logId) && isValidActivityEvent(incoming())
+        && incoming().id == logId
+        && incoming().createdAt == request.time
+        && (incoming().userId == request.auth.uid || isAdmin());
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(logId) && isAdmin();
+    }
+
+    // /auditLogs/{auditId} — immutable admin audit log
+    match /auditLogs/{auditId} {
+      allow get: if isVerified() && isValidId(auditId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(auditId) && isValidAdminAuditLog(incoming())
+        && incoming().id == auditId
+        && incoming().actorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && isAdmin();
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // /sessions/{sessionId} — session heartbeat & revocation
+    match /sessions/{sessionId} {
+      allow get: if isSignedIn() && isValidId(sessionId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(sessionId) && isValidUserSession(incoming())
+        && incoming().id == sessionId
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastSeenAt == request.time;
+      allow update: if isVerified() && isValidId(sessionId) && isValidUserSession(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid
+            && existing().status == 'active'
+            && (
+              (incoming().status == 'active' && incoming().lastSeenAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['lastSeenAt', 'updatedAt'])) ||
+              (incoming().status == 'revoked' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+            )
+          )
+        );
+      allow delete: if isVerified() && isValidId(sessionId) && isAdmin();
+    }
+
+    // /workspaceSettings/{settingId} — Admin managed settings
+    match /workspaceSettings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId) && settingId == 'global';
+      allow list: if false;
+      allow create: if isVerified() && isValidId(settingId) && settingId == 'global' && isValidWorkspaceSettings(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerified() && isValidId(settingId) && settingId == 'global' && isValidWorkspaceSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['logRetentionDays', 'sessionTimeoutHours', 'privacyNotice', 'updatedAt'])
+        && isAdmin();
+      allow delete: if false;
+    }
+  }
+}

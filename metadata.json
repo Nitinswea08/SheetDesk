@@ -1,0 +1,6 @@
+{
+  "name": "SheetDesk",
+  "description": "Production-grade Google Sheets workspace, Excel-like spreadsheet editor, and role-based user administration platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
